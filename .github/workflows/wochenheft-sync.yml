@@ -62,7 +62,7 @@ jobs:
           periods = set(re.findall(r'<section\s+class="period"\s+data-period="([^"]+)"', src))
           if not cards or logos < 24 or not {'week','thu','fri'} <= periods:
               sys.exit(f'Abbruch: unvollständiges Blatt, {len(cards)} Karten, {logos} Logos')
-          markets = set(re.findall(r'<section\\s+class="market\\s+([\\w-]+)"', src))
+          markets = set(re.findall(r'<section[^>]*class="market ([a-z-]+)"', src))
           expected = {'penny','kaufland','lidl','aldi-nord','aldi-sud','netto','rewe','edeka'}
           if not expected <= markets:
               sys.exit('Abbruch: Marktspalten fehlen: ' + ', '.join(sorted(expected-markets)))
