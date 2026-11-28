@@ -55,7 +55,7 @@ jobs:
           from pathlib import Path
           from datetime import date, datetime, timedelta
           from zoneinfo import ZoneInfo
-          import html, re, sys
+          import html, re, sys, base64, hashlib
           src = Path('/tmp/tremelitos-index.html').read_text(encoding='utf-8')
           cards = re.findall(r'<article\s+class="tile"\s+([^>]*)>(.*?)</article>', src, re.S)
           labels = [html.unescape(re.search(r'aria-label="([^"]+)"', attrs).group(1))
@@ -90,6 +90,30 @@ jobs:
               imgs = re.findall(r'<img\b[^>]*>', body, re.S)
               if len(imgs) != 1 or not re.search(r'\bsrc="(?:data:image/|https://)', imgs[0]):
                   sys.exit(f'Abbruch: Produktbild fehlt bei {name}')
+              # A green sync must never accept image data with a different
+              # digest, nor reusable generic pictures for named SKU variants.
+              photo = imgs[0]
+              image_sha = re.search(r'data-image-sha256="([0-9a-f]{64})"', photo)
+              exact_products = (
+                  'HARIBO Crazy Crunchies', 'HARIBO X-Mas-Mix',
+                  'kinder Weihnachtsmann', 'kinder Überraschung Maxi',
+                  'kinder Schokolade oder Yogurette',
+                  'kinder Schokolade und Yogurette',
+              )
+              if any(product in name for product in exact_products) and not image_sha:
+                  sys.exit(f'Abbruch: echtes fotografisches Produktmotiv fehlt bei {name}')
+              if image_sha:
+                  encoded = re.search(r'src="data:image/(?:webp|png|jpeg);base64,([^"]+)"', photo)
+                  if not encoded:
+                      sys.exit(f'Abbruch: geprüftes Produktbild nicht dauerhaft eingebettet bei {name}')
+                  try:
+                      actual_sha = hashlib.sha256(
+                          base64.b64decode(encoded.group(1), validate=True)
+                      ).hexdigest()
+                  except Exception as exc:
+                      sys.exit(f'Abbruch: Bilddaten fehlerhaft bei {name}: {exc}')
+                  if actual_sha != image_sha.group(1):
+                      sys.exit(f'Abbruch: Bildprüfsumme verändert bei {name}')
               if not re.search(r'\bdata-source="https://', attrs) or '€' not in body:
                   sys.exit(f'Abbruch: Preis oder Angebotsquelle fehlt bei {name}')
               begin = re.search(r'\bdata-valid-from="(\d{4}-\d{2}-\d{2})"', attrs)
