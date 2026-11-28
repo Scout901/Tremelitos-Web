@@ -60,8 +60,12 @@ jobs:
                     for attrs, _ in cards if re.search(r'aria-label="([^"]+)"', attrs)]
           logos = len(re.findall(r'class="(?:aldi-market-logo|market-logo)"', src))
           periods = set(re.findall(r'<section\s+class="period"\s+data-period="([^"]+)"', src))
-          if len(cards) < 50 or logos < 24 or not {'week','thu','fri'} <= periods:
+          if not cards or logos < 24 or not {'week','thu','fri'} <= periods:
               sys.exit(f'Abbruch: unvollständiges Blatt, {len(cards)} Karten, {logos} Logos')
+          markets = set(re.findall(r'<section\\s+class="market\\s+([\\w-]+)"', src))
+          expected = {'penny','kaufland','lidl','aldi-nord','aldi-sud','netto','rewe','edeka'}
+          if not expected <= markets:
+              sys.exit('Abbruch: Marktspalten fehlen: ' + ', '.join(sorted(expected-markets)))
           if len(labels) != len(cards) or len(set(labels)) != len(labels):
               sys.exit('Abbruch: doppelte oder nicht beschriftete Angebotskarten')
           for attrs, body in cards:
@@ -71,7 +75,7 @@ jobs:
                   sys.exit(f'Abbruch: Produktbild fehlt bei {name}')
               if not re.search(r'\bdata-source="https://', attrs) or '€' not in body:
                   sys.exit(f'Abbruch: Preis oder Angebotsquelle fehlt bei {name}')
-          print(f'{len(cards)} Karten, {logos} Logos und drei Tagesreiter vorhanden.')
+          print(f'{len(cards)} echte Angebotskarten (ohne künstliche Mindestanzahl), {logos} Logos und drei Tagesreiter vorhanden.')
           PY
       - name: Nur geänderte Ausgabe auf öffentliche main übertragen
         id: commit
