@@ -153,3 +153,45 @@ jobs:
       - name: Auf bestehender Adresse veröffentlichen
         id: deploy
         uses: actions/deploy-pages@v4
+
+  live_verifizieren:
+    name: Öffentliche Adresse per HTTP und Dateihash prüfen
+    needs: [abgleichen, pages_aus_branch, pages_aus_actions]
+    if: always() && needs.abgleichen.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - name: Öffentliche main laden
+        uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Tatsächliche Pages-Auslieferung prüfen (HTTP 200 und exakte HTML-Ausgabe)
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import hashlib, time, urllib.error, urllib.request
+          expected = Path('index.html').read_bytes()
+          expected_hash = hashlib.sha256(expected).hexdigest()
+          url = 'https://scout901.github.io/Tremelitos-Web/'
+          for attempt in range(24):
+              try:
+                  request = urllib.request.Request(
+                      url + '?audit=' + expected_hash[:16] + '-' + str(attempt),
+                      headers={'Cache-Control': 'no-cache', 'User-Agent': 'Tremelitos-LiveAudit/1.0'})
+                  with urllib.request.urlopen(request, timeout=15) as response:
+                      data = response.read()
+                      status = response.status
+                  actual_hash = hashlib.sha256(data).hexdigest()
+                  if status == 200 and actual_hash == expected_hash:
+                      print('LIVE BESTÄTIGT: HTTP 200; SHA256=' + actual_hash +
+                            '; ' + str(data.count(b'<article class="tile"')) + ' Angebotskarten')
+                      break
+                  print('Versuch ' + str(attempt+1) + ': HTTP ' + str(status) +
+                        ', Seiten-Hash ' + actual_hash[:16] +
+                        ' noch nicht ' + expected_hash[:16], flush=True)
+              except Exception as exc:
+                  print('Versuch ' + str(attempt+1) + ': ' + str(exc), flush=True)
+              time.sleep(10)
+          else:
+              raise SystemExit('NICHT LIVE: öffentliche URL liefert nicht bytegleich die geprüfte public/main/index.html')
+          PY
