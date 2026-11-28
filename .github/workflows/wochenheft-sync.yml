@@ -53,6 +53,8 @@ jobs:
         run: |
           python - <<'PY'
           from pathlib import Path
+          from datetime import date, datetime, timedelta
+          from zoneinfo import ZoneInfo
           import html, re, sys
           src = Path('/tmp/tremelitos-index.html').read_text(encoding='utf-8')
           cards = re.findall(r'<article\s+class="tile"\s+([^>]*)>(.*?)</article>', src, re.S)
@@ -66,6 +68,21 @@ jobs:
           expected = {'penny','kaufland','lidl','aldi-nord','aldi-sud','netto','rewe','edeka'}
           if not expected <= markets:
               sys.exit('Abbruch: Marktspalten fehlen: ' + ', '.join(sorted(expected-markets)))
+          # Dynamische Wochenkontrolle: nie die alte KW als aktuelle Ausgabe ausspielen.
+          today = datetime.now(ZoneInfo('Europe/Berlin')).date()
+          monday = today - timedelta(days=today.weekday())
+          if today.weekday() >= 5:
+              monday += timedelta(days=7)
+          saturday = monday + timedelta(days=5)
+          kw = monday.isocalendar().week
+          title = re.search(r'<title>(.*?)</title>', src, re.I | re.S)
+          head = re.search(r'<b>\s*KW\s*(\d{1,2})\s*</b>', src, re.I)
+          date_line = re.search(r'<div class="week">\s*<b>.*?</b>\s*<small>(.*?)</small>', src, re.S)
+          if (not title or not re.search(r'\bKW\s*' + str(kw) + r'\b', title.group(1))
+                  or not head or int(head.group(1)) != kw
+                  or not date_line or f'{monday:%d.%m}.' not in date_line.group(1)
+                  or f'{saturday:%d.%m.%Y}' not in date_line.group(1)):
+              sys.exit(f'Abbruch: falsche Kalenderwoche, erwartet KW {kw} ({monday} bis {saturday})')
           if len(labels) != len(cards) or len(set(labels)) != len(labels):
               sys.exit('Abbruch: doppelte oder nicht beschriftete Angebotskarten')
           for attrs, body in cards:
@@ -75,6 +92,15 @@ jobs:
                   sys.exit(f'Abbruch: Produktbild fehlt bei {name}')
               if not re.search(r'\bdata-source="https://', attrs) or '€' not in body:
                   sys.exit(f'Abbruch: Preis oder Angebotsquelle fehlt bei {name}')
+              begin = re.search(r'\bdata-valid-from="(\d{4}-\d{2}-\d{2})"', attrs)
+              end = re.search(r'\bdata-valid-to="(\d{4}-\d{2}-\d{2})"', attrs)
+              try:
+                  start_date = date.fromisoformat(begin.group(1)) if begin else None
+                  end_date = date.fromisoformat(end.group(1)) if end else None
+              except ValueError:
+                  sys.exit(f'Abbruch: ungültiges Angebotsdatum bei {name}')
+              if not start_date or not end_date or start_date > end_date or start_date > saturday or end_date < monday:
+                  sys.exit(f'Abbruch: Angebot außerhalb KW {kw} bei {name}')
           print(f'{len(cards)} echte Angebotskarten (ohne künstliche Mindestanzahl), {logos} Logos und drei Tagesreiter vorhanden.')
           PY
       - name: Nur geänderte Ausgabe auf öffentliche main übertragen
