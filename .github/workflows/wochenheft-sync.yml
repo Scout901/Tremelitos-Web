@@ -99,9 +99,12 @@ jobs:
                   'kinder Weihnachtsmann', 'kinder Überraschung Maxi',
                   'kinder Schokolade oder Yogurette',
                   'kinder Schokolade und Yogurette',
+                  'Coca-Cola', 'K-PURLAND Hähnchen', 'Wilhelm Brandenburg Hähnchen',
               )
               if any(product in name for product in exact_products) and not image_sha:
                   sys.exit(f'Abbruch: echtes fotografisches Produktmotiv fehlt bei {name}')
+              if any(product in name for product in exact_products) and re.search(r'data-image-key="', photo):
+                  sys.exit(f'Abbruch: generisches Bild statt Originalpackung bei {name}')
               if image_sha:
                   encoded = re.search(r'src="data:image/(?:webp|png|jpeg);base64,([^"]+)"', photo)
                   if not encoded:
