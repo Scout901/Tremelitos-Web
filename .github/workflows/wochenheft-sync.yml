@@ -196,6 +196,10 @@ jobs:
         run: |
           mkdir -p _site
           cp index.html _site/index.html
+          # Unabhängige Werkstatt-Vorschau ebenfalls als statische Seite ausliefern.
+          if [ -f vorschau-dyno-center/index.html ]; then
+            cp -R vorschau-dyno-center _site/vorschau-dyno-center
+          fi
           if [ -f google3987cbfa859aa19e-1.html ]; then
             cp google3987cbfa859aa19e-1.html _site/
           fi
