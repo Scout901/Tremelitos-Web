@@ -62,10 +62,10 @@ jobs:
                     for attrs, _ in cards if re.search(r'aria-label="([^"]+)"', attrs)]
           logos = len(re.findall(r'class="(?:aldi-market-logo|market-logo)"', src))
           periods = set(re.findall(r'<section\s+class="period"\s+data-period="([^"]+)"', src))
-          if not cards or logos < 24 or not {'week','thu','fri'} <= periods:
+          if not cards or logos < 27 or not {'week','thu','fri'} <= periods:
               sys.exit(f'Abbruch: unvollständiges Blatt, {len(cards)} Karten, {logos} Logos')
           markets = set(re.findall(r'<section[^>]*class="market ([a-z-]+)"', src))
-          expected = {'penny','kaufland','lidl','aldi-nord','aldi-sud','netto','rewe','edeka'}
+          expected = {'penny','kaufland','lidl','aldi-nord','aldi-sud','netto','rewe','edeka','norma'}
           if not expected <= markets:
               sys.exit('Abbruch: Marktspalten fehlen: ' + ', '.join(sorted(expected-markets)))
           # Dynamische Wochenkontrolle: nie die alte KW als aktuelle Ausgabe ausspielen.
