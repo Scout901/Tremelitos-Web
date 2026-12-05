@@ -90,11 +90,14 @@ jobs:
           for attrs, body in cards:
               name = html.unescape(re.search(r'aria-label="([^"]+)"', attrs).group(1))
               imgs = re.findall(r'<img\b[^>]*>', body, re.S)
-              if len(imgs) != 1 or not re.search(r'\bsrc="(?:data:image/|https://)', imgs[0]):
+              preview = ('data-status="vorlaeufig-regional-offen"' in attrs
+                         and 'VORLÄUFIG' in src and 'Regional prüfen' in body)
+              no_photo = preview and not imgs and 'Bild folgt' in body
+              if not no_photo and (len(imgs) != 1 or not re.search(r'\bsrc="(?:data:image/|https://)', imgs[0])):
                   sys.exit(f'Abbruch: Produktbild fehlt bei {name}')
               # A green sync must never accept image data with a different
               # digest, nor reusable generic pictures for named SKU variants.
-              photo = imgs[0]
+              photo = imgs[0] if imgs else ''
               image_sha = re.search(r'data-image-sha256="([0-9a-f]{64})"', photo)
               if image_sha:
                   encoded = re.search(r'src="data:image/(?:webp|png|jpeg);base64,([^"]+)"', photo)
@@ -117,7 +120,9 @@ jobs:
                   end_date = date.fromisoformat(end.group(1)) if end else None
               except ValueError:
                   sys.exit(f'Abbruch: ungültiges Angebotsdatum bei {name}')
-              if not start_date or not end_date or start_date > end_date or start_date > saturday or end_date < monday:
+              open_end = preview and not end_date and 'Enddatum noch offen' in body
+              if (not start_date or start_date > saturday or start_date < monday
+                      or (not open_end and (not end_date or start_date > end_date or end_date < monday))):
                   sys.exit(f'Abbruch: Angebot außerhalb KW {kw} bei {name}')
           print(f'{len(cards)} echte Angebotskarten (ohne künstliche Mindestanzahl), {logos} Logos und drei Tagesreiter vorhanden.')
           PY
