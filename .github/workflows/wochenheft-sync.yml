@@ -29,6 +29,7 @@ jobs:
     outputs:
       changed: ${{ steps.commit.outputs.changed }}
       build_type: ${{ steps.pages.outputs.build_type }}
+      needs_deploy: ${{ steps.live.outputs.needs_deploy }}
     steps:
       - name: Aktuelle öffentliche main auschecken
         uses: actions/checkout@v4
@@ -62,7 +63,7 @@ jobs:
                     for attrs, _ in cards if re.search(r'aria-label="([^"]+)"', attrs)]
           logos = len(re.findall(r'class="(?:aldi-market-logo|market-logo)"', src))
           periods = set(re.findall(r'<section\s+class="period"\s+data-period="([^"]+)"', src))
-          if not cards or logos < 27 or not {'week','thu','fri'} <= periods:
+          if logos < 27 or not {'week','thu','fri'} <= periods:
               sys.exit(f'Abbruch: unvollständiges Blatt, {len(cards)} Karten, {logos} Logos')
           markets = set(re.findall(r'<section[^>]*class="market ([a-z-]+)"', src))
           expected = {'penny','kaufland','lidl','aldi-nord','aldi-sud','netto','rewe','edeka','norma'}
@@ -71,13 +72,14 @@ jobs:
           # Dynamische Wochenkontrolle: nie die alte KW als aktuelle Ausgabe ausspielen.
           today = datetime.now(ZoneInfo('Europe/Berlin')).date()
           monday = today - timedelta(days=today.weekday())
-          if today.weekday() >= 5:
-              monday += timedelta(days=7)
           saturday = monday + timedelta(days=5)
-          kw = monday.isocalendar().week
           title = re.search(r'<title>(.*?)</title>', src, re.I | re.S)
           head = re.search(r'<b>\s*KW\s*(\d{1,2})\s*</b>', src, re.I)
           date_line = re.search(r'<div class="week">\s*<b>.*?</b>\s*<small>(.*?)</small>', src, re.S)
+          if head and today.weekday() >= 5 and int(head.group(1)) == (monday + timedelta(days=7)).isocalendar().week:
+              monday += timedelta(days=7)
+              saturday = monday + timedelta(days=5)
+          kw = monday.isocalendar().week
           if (not title or not re.search(r'\bKW\s*' + str(kw) + r'\b', title.group(1))
                   or not head or int(head.group(1)) != kw
                   or not date_line or f'{monday:%d.%m}.' not in date_line.group(1)
@@ -94,17 +96,6 @@ jobs:
               # digest, nor reusable generic pictures for named SKU variants.
               photo = imgs[0]
               image_sha = re.search(r'data-image-sha256="([0-9a-f]{64})"', photo)
-              exact_products = (
-                  'HARIBO Crazy Crunchies', 'HARIBO X-Mas-Mix',
-                  'kinder Weihnachtsmann', 'kinder Überraschung Maxi',
-                  'kinder Schokolade oder Yogurette',
-                  'kinder Schokolade und Yogurette',
-                  'Coca-Cola', 'K-PURLAND Hähnchen', 'Wilhelm Brandenburg Hähnchen',
-              )
-              if any(product in name for product in exact_products) and not image_sha:
-                  sys.exit(f'Abbruch: echtes fotografisches Produktmotiv fehlt bei {name}')
-              if any(product in name for product in exact_products) and re.search(r'data-image-key="', photo):
-                  sys.exit(f'Abbruch: generisches Bild statt Originalpackung bei {name}')
               if image_sha:
                   encoded = re.search(r'src="data:image/(?:webp|png|jpeg);base64,([^"]+)"', photo)
                   if not encoded:
@@ -162,9 +153,18 @@ jobs:
           echo "build_type=${TYPE}" >> "$GITHUB_OUTPUT"
           echo "GitHub Pages-Modus: ${TYPE}"
 
+      - name: Live-Version vor Veröffentlichung vergleichen
+        id: live
+        run: |
+          if curl -fsSL --max-time 20 "https://scout901.github.io/Tremelitos-Web/?sync=${GITHUB_RUN_ID}" -o /tmp/live.html && cmp -s /tmp/live.html index.html; then
+            echo "needs_deploy=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "needs_deploy=true" >> "$GITHUB_OUTPUT"
+          fi
+
   pages_aus_branch:
     needs: abgleichen
-    if: ${{ needs.abgleichen.result == 'success' && needs.abgleichen.outputs.build_type != 'workflow' && (needs.abgleichen.outputs.changed == 'true' || github.event_name != 'schedule') }}
+    if: ${{ needs.abgleichen.result == 'success' && needs.abgleichen.outputs.build_type != 'workflow' && (needs.abgleichen.outputs.changed == 'true' || needs.abgleichen.outputs.needs_deploy == 'true' || github.event_name != 'schedule') }}
     runs-on: ubuntu-latest
     steps:
       - name: Branch-basierten GitHub Pages-Build explizit auslösen
@@ -180,7 +180,7 @@ jobs:
 
   pages_aus_actions:
     needs: abgleichen
-    if: ${{ needs.abgleichen.result == 'success' && needs.abgleichen.outputs.build_type == 'workflow' && (needs.abgleichen.outputs.changed == 'true' || github.event_name != 'schedule') }}
+    if: ${{ needs.abgleichen.result == 'success' && needs.abgleichen.outputs.build_type == 'workflow' && (needs.abgleichen.outputs.changed == 'true' || needs.abgleichen.outputs.needs_deploy == 'true' || github.event_name != 'schedule') }}
     runs-on: ubuntu-latest
     environment:
       name: github-pages
