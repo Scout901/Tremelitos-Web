@@ -87,29 +87,42 @@ jobs:
               sys.exit(f'Abbruch: falsche Kalenderwoche, erwartet KW {kw} ({monday} bis {saturday})')
           if len(labels) != len(cards) or len(set(labels)) != len(labels):
               sys.exit('Abbruch: doppelte oder nicht beschriftete Angebotskarten')
+          warnings = []
+          preview_edition = (bool(re.search(r'<meta name="tremelitos-version" content="KW\d{1,2}-\d{8}-VORLAEUFIG-\d+-BILDER-\d+"', src))
+                             and '<strong>VORLÄUFIG:</strong>' in src
+                             and 'Zwischenstand ausdrücklich freigegeben' in src)
+          if not cards:
+              sys.exit('Abbruch: keine Angebotskarten')
           for attrs, body in cards:
               name = html.unescape(re.search(r'aria-label="([^"]+)"', attrs).group(1))
               imgs = re.findall(r'<img\b[^>]*>', body, re.S)
-              preview = ('data-status="vorlaeufig-regional-offen"' in attrs
-                         and 'VORLÄUFIG' in src and 'Regional prüfen' in body)
-              no_photo = preview and not imgs and 'Bild folgt' in body
-              if not no_photo and (len(imgs) != 1 or not re.search(r'\bsrc="(?:data:image/|https://)', imgs[0])):
-                  sys.exit(f'Abbruch: Produktbild fehlt bei {name}')
+              preview = (preview_edition and 'data-status="vorlaeufig-regional-offen"' in attrs
+                         and bool(re.search(r'regional\s+pr(?:ü|ue)fen', body, re.I)))
+              no_photo = preview and not imgs and bool(re.search(r'<div class="itempic">\s*<span class="uncertainty">\s*Bild folgt\s*</span>\s*</div>', body))
+              if no_photo:
+                  warnings.append(f'{name}: Produktbild folgt')
+              elif len(imgs) != 1 or not re.search(r'\bsrc="(?:data:image/|https://)', imgs[0]) or not re.search(r'\balt="[^"]+"', imgs[0]):
+                  sys.exit(f'Abbruch: Produktbild fehlt oder ist ungültig bei {name}')
               # A green sync must never accept image data with a different
               # digest, nor reusable generic pictures for named SKU variants.
               photo = imgs[0] if imgs else ''
               image_sha = re.search(r'data-image-sha256="([0-9a-f]{64})"', photo)
-              if image_sha:
-                  encoded = re.search(r'src="data:image/(?:webp|png|jpeg);base64,([^"]+)"', photo)
+              if image_sha or re.search(r'\bsrc="data:', photo):
+                  encoded = re.search(r'\bsrc="data:image/(webp|png|jpeg);base64,([A-Za-z0-9+/=]+)"', photo)
                   if not encoded:
-                      sys.exit(f'Abbruch: geprüftes Produktbild nicht dauerhaft eingebettet bei {name}')
+                      sys.exit(f'Abbruch: geprüftes Produktbild nicht gültig eingebettet bei {name}')
                   try:
-                      actual_sha = hashlib.sha256(
-                          base64.b64decode(encoded.group(1), validate=True)
-                      ).hexdigest()
+                      raw = base64.b64decode(encoded.group(2), validate=True)
+                      fmt = encoded.group(1)
+                      signature_ok = ((fmt == 'webp' and raw[:4] == b'RIFF' and raw[8:12] == b'WEBP')
+                                      or (fmt == 'png' and raw.startswith(bytes.fromhex('89504e470d0a1a0a')))
+                                      or (fmt == 'jpeg' and raw.startswith(bytes.fromhex('ffd8ff'))))
+                      if len(raw) < 100 or not signature_ok:
+                          raise ValueError('ungültige Bildsignatur')
+                      actual_sha = hashlib.sha256(raw).hexdigest()
                   except Exception as exc:
                       sys.exit(f'Abbruch: Bilddaten fehlerhaft bei {name}: {exc}')
-                  if actual_sha != image_sha.group(1):
+                  if image_sha and actual_sha != image_sha.group(1):
                       sys.exit(f'Abbruch: Bildprüfsumme verändert bei {name}')
               if not re.search(r'\bdata-source="https://', attrs) or '€' not in body:
                   sys.exit(f'Abbruch: Preis oder Angebotsquelle fehlt bei {name}')
@@ -120,11 +133,16 @@ jobs:
                   end_date = date.fromisoformat(end.group(1)) if end else None
               except ValueError:
                   sys.exit(f'Abbruch: ungültiges Angebotsdatum bei {name}')
-              open_end = preview and not end_date and 'Enddatum noch offen' in body
+              open_end = (preview and not end_date and not re.search(r'\bdata-valid-to\s*=', attrs)
+                          and bool(re.search(r'Enddatum\s+(?:noch\s+offen|offen|nicht\s+genannt)', body, re.I)))
+              if open_end:
+                  warnings.append(f'{name}: Enddatum noch offen')
               if (not start_date or start_date > saturday or start_date < monday
                       or (not open_end and (not end_date or start_date > end_date or end_date < monday))):
                   sys.exit(f'Abbruch: Angebot außerhalb KW {kw} bei {name}')
-          print(f'{len(cards)} echte Angebotskarten (ohne künstliche Mindestanzahl), {logos} Logos und drei Tagesreiter vorhanden.')
+          for warning in warnings:
+              print('WARNUNG: ' + warning)
+          print(f'{len(cards)} Angebotskarten, {logos} Logos und drei Tagesreiter; {len(warnings)} offene Prüfpunkte. Keine finale Freigabe durch den technischen Test.')
           PY
       - name: Nur geänderte Ausgabe auf öffentliche main übertragen
         id: commit
