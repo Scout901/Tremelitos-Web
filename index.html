@@ -383,19 +383,28 @@ viewport();
 })();
 </script>
 <!-- TREMELITOS-MOBILE-APP-V1-END -->
-<script id="tm-week-deal-v1">
+<style>
+.tm-flyer{margin:12px auto;max-width:850px;border:5px solid #d90016;border-radius:20px;overflow:hidden;background:radial-gradient(ellipse,#fff 30%,#e5e5e5);color:#111;box-shadow:0 4px 12px #0003}
+.tm-flyer h2{margin:0;padding:12px 4px;background:#d90016;color:white;text-align:center;font-size:clamp(23px,5vw,46px);font-weight:1000;font-style:italic;text-shadow:2px 2px #111;border-bottom:6px solid #ffdc00}
+.tm-flyer-stage{position:relative;display:grid;grid-template-columns:48% 52%;min-height:clamp(220px,42vw,380px);padding:12px;box-sizing:border-box}
+.tm-flyer-product{width:100%;height:clamp(205px,40vw,350px);object-fit:contain;mix-blend-mode:multiply}
+.tm-flyer-info{padding:10px 4px 90px;min-width:0}.tm-flyer-info h3{font-size:clamp(19px,4vw,36px);line-height:1.05;margin:0 0 8px;color:#111}.tm-flyer-info p{font-size:clamp(11px,2vw,16px);margin:5px 0;color:#222}.tm-flyer-logo{max-width:110px;max-height:42px;object-fit:contain}
+.tm-flyer-price{position:absolute;right:5%;bottom:9%;width:57%;background:#ffe000;color:#111;border:3px solid #111;border-radius:45% 28% 42% 25% / 30% 45% 28% 42%;transform:rotate(-7deg);text-align:center;padding:8px 0;box-shadow:3px 4px #d90016;font-weight:900}.tm-flyer-price strong{display:block;font-size:clamp(32px,8vw,72px);line-height:1;color:#111}.tm-flyer-price small{font-size:clamp(10px,2vw,17px)}
+.tm-flyer-controls{display:flex;justify-content:center;gap:8px;padding:8px}.tm-flyer-controls button{border:1px solid #555;border-radius:20px;padding:5px 10px;background:white;color:#111;cursor:pointer}.tm-flyer-controls button[aria-pressed=true]{background:#d90016;color:white}
+</style><script id="tm-week-deal-v1">
 (function(){
- const stats=document.getElementById("period-preisstatistik"),tabs=document.querySelector(".period-tabs");
- if(!stats||!tabs)return;
- const table=stats.querySelector("table");if(!table)return;
- const money=s=>/^\s*\d+(?:[.,]\d{2})\s*€\s*$/.test(s)?Number(s.replace("€","").trim().replace(",",".")):NaN;
- const rows=Array.from(table.querySelectorAll("tbody tr")).map(r=>Array.from(r.cells,c=>c.textContent.trim())).filter(c=>c.length===7);
- const ranked=rows.map(c=>({name:c[0],now:money(c[1]),avg:money(c[4]),count:Number(c[6])})).filter(x=>x.count>=2&&x.now>0&&x.avg>x.now).map(x=>({...x,saving:1-x.now/x.avg})).sort((a,b)=>b.saving-a.saving);
- const panel=document.createElement("section");panel.className="tm-week-deal";panel.setAttribute("aria-label","Knüller der Woche");
- const heading=document.createElement("h2");heading.textContent="🏆 Knüller der Woche";panel.append(heading);
- const p=document.createElement("p");
- if(ranked.length){const x=ranked[0];p.textContent=x.name+" · "+Math.round(x.saving*100)+" % unter dem historischen Angebotsdurchschnitt";panel.append(p);const price=document.createElement("strong");price.textContent=x.now.toLocaleString("de-DE",{style:"currency",currency:"EUR"});panel.append(price);const note=document.createElement("p");note.textContent="Historischer Vergleich, keine Normalpreis-Ersparnis. Regionale Verfügbarkeit und Bedingungen im Angebot prüfen.";panel.append(note);}
- else{p.textContent="Noch kein belastbarer Wochenknüller: Es fehlen vergleichbare aktuelle Preise mit mindestens zwei historischen Preisfunden.";panel.append(p);}
- const app=document.getElementById("tm-mobile");if(app)app.prepend(panel);else tabs.after(panel);
+const tabs=document.querySelector(".period-tabs");if(!tabs)return;
+const panel=document.createElement("section");panel.className="tm-flyer";panel.setAttribute("aria-label","Knüller der Woche");
+const el=(tag,cl,txt)=>{const e=document.createElement(tag);e.className=cl||"";if(txt)e.textContent=txt;return e};
+panel.append(el("h2","","KNÜLLER DER WOCHE"));
+const stage=el("div","tm-flyer-stage"),controls=el("div","tm-flyer-controls");panel.append(stage,controls);tabs.after(panel);
+const groups=[/coca.cola/i,/monster/i,/jim beam/i],cards=[...document.querySelectorAll(".market article.tile")];
+const slides=groups.map((re,i)=>cards.map(a=>{const name=a.querySelector("h3")?.textContent.trim()||"",pack=a.querySelector(".itempack")?.textContent.trim()||"",price=a.querySelector(".deal-price:not(.app) strong")?.textContent.trim()||"",img=a.querySelector(".itempic img[src]"),market=a.closest(".market"),header=market?.querySelector(".market-title");return {name,pack,price,img,header,a}}).filter(x=>re.test(x.name)&&x.img&&/^\d+[,.]\d{2}\s*€?$/.test(x.price)&&! /regional prüfen|bild vorläufig|recherchehinweis/i.test(x.a.textContent)&& (i!==0||/pet|flasche/i.test(x.pack+" "+x.name))).sort((a,b)=>parseFloat(a.price.replace(",","."))-parseFloat(b.price.replace(",",".")))[0]).filter(Boolean);
+if(!slides.length){stage.style.display="block";stage.style.minHeight="0";stage.append(el("p","","Noch kein passender belegter Wochenknüller verfügbar."));return}
+let index=0,paused=false;const dots=[];
+function show(n){index=(n+slides.length)%slides.length;const x=slides[index];stage.replaceChildren();const photo=x.img.cloneNode();photo.className="tm-flyer-product";photo.removeAttribute("style");stage.append(photo);const info=el("div","tm-flyer-info");info.append(el("h3","",x.name),el("p","",x.pack));const logo=x.header?.querySelector("img");if(logo){const l=logo.cloneNode();l.className="tm-flyer-logo";info.append(l)}info.append(el("p","",x.header?.querySelector("strong")?.textContent.trim()||""),el("p","", [x.a.dataset.validFrom,x.a.dataset.validTo].filter(Boolean).join(" – ")));stage.append(info);const price=el("div","tm-flyer-price");price.append(el("small","","KNÜLLERPREIS"),el("strong","",x.price.includes("€")?x.price:x.price+" €"));stage.append(price);dots.forEach((b,j)=>b.setAttribute("aria-pressed",String(j===index)))}
+slides.forEach((x,i)=>{const b=el("button","",String(i+1));b.type="button";b.setAttribute("aria-label",x.name);b.onclick=()=>show(i);dots.push(b);controls.append(b)});
+if(slides.length>1){const b=el("button","","Pause");b.type="button";b.onclick=()=>{paused=!paused;b.textContent=paused?"Start":"Pause"};controls.append(b);setInterval(()=>{if(!paused&&!document.hidden&&!panel.matches(":hover")&&!panel.contains(document.activeElement))show(index+1)},5000);let touch=0;stage.addEventListener("touchstart",e=>touch=e.changedTouches[0].clientX,{passive:true});stage.addEventListener("touchend",e=>{const d=e.changedTouches[0].clientX-touch;if(Math.abs(d)>40)show(index+(d<0?1:-1))},{passive:true})}show(0);
+const app=document.getElementById("tm-mobile");if(app){const mq=matchMedia("(max-width: 760px)");const place=()=>{if(document.body.classList.contains("tm-ready"))app.prepend(panel);else tabs.after(panel)};place();window.addEventListener("resize",place)}
 })();
 </script></body></html>
