@@ -137,7 +137,7 @@ jobs:
                           and bool(re.search(r'Enddatum\s+(?:noch\s+offen|offen|nicht\s+genannt)', body, re.I)))
               if open_end:
                   warnings.append(f'{name}: Enddatum noch offen')
-              if (not start_date or start_date > saturday or start_date < monday
+              if (not start_date or start_date > saturday or (open_end and start_date < monday)
                       or (not open_end and (not end_date or start_date > end_date or end_date < monday))):
                   sys.exit(f'Abbruch: Angebot außerhalb KW {kw} bei {name}')
           for warning in warnings:
